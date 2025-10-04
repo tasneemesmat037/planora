@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planora</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    
+    <!-- Load Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    
+    <style>
+        :root {
+            --color-primary: #10B981; /* Emerald Green */
+            --color-secondary: #06B6D4; /* Cyan Blue */
+            --color-background: #F9FAFB; /* Lighter Gray */
+            --color-text-dark: #1F2937; /* Darker Slate */
+            --color-accent: #FBBF24; /* Amber */
+        }
+        html {
+            scroll-behavior: smooth;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-background);
+            color: var(--color-text-dark);
+        }
+        .section-padding {
+            padding: 5rem 1.5rem;
+        }
+        .card {
+            background-color: white;
+            border-radius: 1rem; /* more rounded */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+            border: 1px solid #E5E7EB;
+        }
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* Home Section with Image Background */
+        #home {
+            position: relative;
+            overflow: hidden;
+            min-height: 100vh;
+            background-image: url('ertyui.jpg');
+            background-size: cover;
+            background-position: center center;
+        }
+        #home-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(0deg, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 100%);
+            z-index: 1; 
+        }
+        #home-content {
+            position: relative;
+            z-index: 2;
+            padding: 1rem;
+        }
+        .scroll-mt-24 {
+            scroll-margin-top: 6rem;
+        }
+
+        /* Professional Map Styles */
+        #map-container {
+            height: 70vh;
+            display: flex;
+            border-radius: 1rem;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            border: 1px solid #D1D5DB;
+        }
+        #map {
+            flex: 3;
+            height: 100%;
+            cursor: crosshair;
+        }
+        #map-side-panel {
+            flex: 1;
+            background: white;
+            border-left: 1px solid #D1D5DB;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        .leaflet-control-layers {
+            border-radius: 8px !important;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2) !important;
+        }
+        .severity-bar {
+            width: 100%; background-color: #e9ecef; border-radius: 99px; overflow: hidden; height: 8px;
+        }
+        .severity-bar-inner {
+            height: 100%; border-radius: 99px; transition: width 0.5s ease-in-out;
+        }
+        /* Timeline Slider Styles */
+        #timeline-container {
+            margin-top: 1.5rem;
+            padding: 1rem 1.5rem;
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #e9ecef;
+            border-radius: 5px;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .2s;
+        }
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: var(--color-primary);
+            cursor: pointer;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 5px rgba(0,0,0,0.2);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: var(--color-primary);
+            cursor: pointer;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 5px rgba(0,0,0,0.2);
+        }
+        .stat-item .w-12 { text-align: right; }
+        
+        @media (max-width: 768px) {
+            #map-container { flex-direction: column; height: auto; }
+            #map { flex: none; height: 60vh; }
+            #map-side-panel { flex: none; height: auto; border-left: none; border-top: 1px solid #D1D5DB; }
+        }
+        /* RTL adjustments */
+        body[dir="rtl"] #map-side-panel { border-left: none; border-right: 1px solid #D1D5DB; }
+        body[dir="rtl"] #map-container { flex-direction: row-reverse; }
+        body[dir="rtl"] .stat-item .w-12 { text-align: left; }
+    </style>
+
+    <!-- Firebase/Auth Setup -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        let db, auth;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        
+        try {
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+            if (firebaseConfig) {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                if (typeof __initial_auth_token !== 'undefined') {
+                    signInWithCustomToken(auth, __initial_auth_token).catch(() => signInAnonymously(auth));
+                } else {
+                    signInAnonymously(auth);
+                }
+            }
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+        }
+    </script>
+</head>
+<body dir="ltr">
+
+    <!-- Language & Data Logic -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+        const content = {
+            en: {
+                navHome: "Home", navChallenges: "Challenges", navSolutions: "Solutions", navVision: "Vision & Mission", navTeam: "Our Team", navCommitment: "Our Eco Commitment", navContact: "Contact Us",
+                mainTitle: "Planora", subTitle: "Shaping sustainable cities for a healthier future",
+                challengesIntro: "We use NASA Earth Observation data to identify and address the critical environmental pressures faced by modern urban environments.",
+                visionTitle: "Our Vision", missionTitle: "Our Mission",
+                visionText: "To build sustainable, climate-resilient cities where human wellbeing and environmental health grow together, guided by Earth observation data and smart urban planning.",
+                missionText: "Our mission is to empower city leaders, urban planners, and communities with NASA Earth observation data to make informed decisions that improve quality of life, protect natural resources, and ensure balanced urban growth.",
+                aiSectionTitle: "Our AI-Powered Analytics Engine",
+                aiSectionIntro: "We leverage cutting-edge AI and machine learning to transform complex satellite data into clear, actionable intelligence for urban planning.",
+                aiFeatures: [
+                    {icon: "activity", title: "Predictive Risk Modeling", text: "Our models analyze historical data to forecast future environmental risks, such as flood-prone areas or zones susceptible to extreme heat, allowing for proactive planning."},
+                    {icon: "search-code", title: "Automated Anomaly Detection", text: "Continuously monitors satellite feeds to automatically detect environmental anomalies like sudden changes in water quality, illegal deforestation, or rapid, unplanned urban sprawl."},
+                    {icon: "waypoints", title: "Optimized Resource Allocation", text: "AI algorithms identify the most critical areas for intervention, helping planners allocate resources like new green spaces or drainage infrastructure for maximum impact."}
+                ],
+                commitmentTitle: "Our Eco Commitment",
+                commitmentText: "We are deeply committed to sustainability, environmental responsibility, and fostering community-driven solutions. Our work is guided by the principle that planetary health and human prosperity are inseparable.",
+                contactTitle: "Contact Us", contactName: "Name", contactEmail: "Email", contactMessage: "Message", contactSend: "Send Message", phone: "Phone: 01508435623",
+                teamTitle: "Our Expert Team",
+                teamMembers: [
+                    { name: "Rania Elwan", bio: "Biotechnologist" },
+                    { name: "Zhraa Nabil", bio: "Pharmaceutical Specialist" },
+                    { name: "Shawky Mohamed", bio: "Data Science & AI Engineer" },
+                    { name: "Rewan Elsawy", bio: "Data Science & AI Engineer" },
+                    { name: "Tasneem Esmat", bio: "Physiotherapist" },
+                    { name: "Mai Mokhtar", bio: "Aerospace Engineer" }
+                ],
+                mapTitle: "Interactive Environmental Analysis",
+                mapPanelTitle: "Location Analysis",
+                mapInfoDefault: "Click anywhere on the map to analyze the environmental statistics for that specific location and see its evolution over time using the timeline.",
+                historicalData: "Historical Data",
+                futureVision: "Future Vision & Recommendations",
+                severity: "Severity",
+                stats: {
+                    airPollution: "Air Pollution",
+                    urbanHeat: "Urban Heat",
+                    floodRisk: "Flood Risk",
+                    greenSpace: "Green Space Score",
+                    urbanGrowth: "Urban Growth Pressure",
+                    waterQuality: "Water Quality"
+                },
+                footerText: "© 2025 Planora. All rights reserved.",
+                data: [
+                    { id: "air-pollution", title: "Air Pollution & Public Health", problem: "High levels of air pollution from traffic and industry negatively affect residents’ health.", example: "Example: Mapping high nitrogen dioxide concentrations over industrial corridors.", solution: "Use NASA air quality data (e.g., TROPOMI) to map polluted zones and collaborate with authorities to enforce emission-reduction policies and create public alert systems.", icon: "cloud-fog"},
+                    { id: "heat-islands", title: "Urban Heat Islands", problem: "Lack of green space and extensive concrete surfaces dangerously increase local temperatures.", example: "Example: Identifying neighborhoods where temperatures are 5-10°C higher than nearby green areas.", solution: "Use NASA Land Surface Temperature (LST) data to map “hot spots.” Coordinate with the Parks Department to plant trees, create green roofs, and install shading.", icon: "sun"},
+                    { id: "flooding", title: "Flooding & Water Management", problem: "Heavy rainstorms and flooding are becoming more frequent, affecting infrastructure and communities.", example: "Example: Predicting areas at risk of flash flooding based on soil saturation models.", solution: "Use NASA precipitation datasets (GPM) and satellite imagery to identify flood-prone zones. Work with engineering authorities to design better drainage and early warning systems.", icon: "cloud-rain"},
+                    { id: "green-access", title: "Unequal Access to Green Spaces", problem: "Many neighborhoods lack parks, negatively impacting physical and mental health.", example: "Example: Highlighting districts where the average distance to a public park is over 1 km.", solution: "Use vegetation index data (NDVI) to map green space distribution. Partner with local councils to create community gardens and run tree-planting initiatives.", icon: "tree-pine"},
+                    { id: "urban-growth", title: "Unplanned Urban Growth", problem: "Rapid city growth causes pressure on housing, often leading to informal settlements without proper services.", example: "Example: Monitoring the expansion of informal settlements using night-time light data.", solution: "Use night-time lights data (VIIRS) and urban growth mapping (Landsat) to detect fast-growing zones. Coordinate with housing agencies to build sustainable housing.", icon: "building-2"},
+                    { id: "water-quality", title: "Water Quality & Ecosystems", problem: "Industrial pollution degrades rivers and lakes, harming ecosystems and public health.", example: "Example: Tracking the spread of algal blooms in reservoirs using satellite sensors.", solution: "Use NASA water quality sensors (Aqua/MODIS) to detect pollutants. Collaborate with environmental agencies to monitor discharges and restore habitats.", icon: "droplet"}
+                ]
+            },
+            ar: {
+                navHome: "الرئيسية", navChallenges: "التحديات", navSolutions: "الحلول", navVision: "الرؤية والرسالة", navTeam: "فريقنا", navCommitment: "التزامنا البيئي", navContact: "اتصل بنا",
+                mainTitle: "Planora", subTitle: "نصوغ مدنًا مستدامة لمستقبل أكثر صحة",
+                challengesIntro: "نستخدم بيانات رصد الأرض من وكالة ناسا لتحديد ومعالجة الضغوط البيئية الحرجة التي تواجه البيئات الحضرية الحديثة.",
+                visionTitle: "رؤيتنا", missionTitle: "رسالتنا",
+                visionText: "بناء مدن مستدامة وقادرة على التكيف مع المناخ، حيث ينمو الرفاه البشري والصحة البيئية معًا، مسترشدة ببيانات رصد الأرض والتخطيط الحضري الذكي.",
+                missionText: "مهمتنا هي تمكين قادة المدن والمخططين والمجتمعات ببيانات رصد الأرض من ناسا لاتخاذ قرارات مستنيرة تحسن نوعية الحياة، وتحمي الموارد الطبيعية، وتضمن نموًا حضريًا متوازنًا.",
+                aiSectionTitle: "محرك التحليلات المدعوم بالذكاء الاصطناعي",
+                aiSectionIntro: "نستفيد من أحدث تقنيات الذكاء الاصطناعي والتعلم الآلي لتحويل بيانات الأقمار الصناعية المعقدة إلى رؤى استخباراتية واضحة وقابلة للتنفيذ للتخطيط الحضري.",
+                aiFeatures: [
+                    {icon: "activity", title: "النمذجة التنبؤية للمخاطر", text: "تقوم نماذجنا بتحليل البيانات التاريخية للتنبؤ بالمخاطر البيئية المستقبلية، مثل المناطق المعرضة للفيضانات أو المناطق المعرضة للحرارة الشديدة، مما يسمح بالتخطيط الاستباقي."},
+                    {icon: "search-code", title: "الكشف الآلي عن الحالات الشاذة", text: "يراقب خلاصات الأقمار الصناعية باستمرار للكشف تلقائيًا عن الحالات البيئية الشاذة مثل التغيرات المفاجئة في جودة المياه أو إزالة الغابات غير القانونية أو التوسع الحضري السريع غير المخطط له."},
+                    {icon: "waypoints", title: "التخصيص الأمثل للموارد", text: "تحدد خوارزميات الذكاء الاصطناعي أكثر المناطق أهمية للتدخل، مما يساعد المخططين على تخصيص الموارد مثل المساحات الخضراء الجديدة أو البنية التحتية للصرف لتحقيق أقصى تأثير."}
+                ],
+                commitmentTitle: "التزامنا البيئي",
+                commitmentText: "نحن ملتزمون بعمق بالاستدامة، والمسؤولية البيئية، وتعزيز الحلول المجتمعية. يسترشد عملنا بمبدأ أن صحة الكوكب والازدهار البشري لا ينفصلان.",
+                contactTitle: "اتصل بنا", contactName: "الاسم", contactEmail: "البريد الإلكتروني", contactMessage: "الرسالة", contactSend: "إرسال الرسالة", phone: "الهاتف: 01508435623",
+                teamTitle: "فريق الخبراء",
+                teamMembers: [
+                    { name: "رانيا علوان", bio: "أخصائية تكنولوجيا حيوية" },
+                    { name: "زهراء نبيل", bio: "متخصصة في الصيدلانيات" },
+                    { name: "شوقي محمد", bio: "مهندس بيانات وذكاء اصطناعي" },
+                    { name: "روان العيسوي", bio: "مهندسة بيانات وذكاء اصطناعي" },
+                    { name: "تسنيم عصمت", bio: "أخصائية علاج طبيعي" },
+                    { name: "مي مختار", bio: "مهندسة فضاء" }
+                ],
+                mapTitle: "التحليل البيئي التفاعلي",
+                mapPanelTitle: "تحليل الموقع",
+                mapInfoDefault: "انقر في أي مكان على الخريطة لتحليل الإحصاءات البيئية لذلك الموقع المحدد ومشاهدة تطوره عبر الزمن باستخدام الخط الزمني.",
+                historicalData: "البيانات التاريخية",
+                futureVision: "الرؤية المستقبلية والتوصيات",
+                severity: "الخطورة",
+                stats: {
+                    airPollution: "تلوث الهواء",
+                    urbanHeat: "الحرارة الحضرية",
+                    floodRisk: "خطر الفيضانات",
+                    greenSpace: "مؤشر المساحات الخضراء",
+                    urbanGrowth: "ضغط النمو الحضري",
+                    waterQuality: "جودة المياه"
+                },
+                footerText: "© 2025 Planora. جميع الحقوق محفوظة.",
+                data: [
+                    { id: "air-pollution", title: "تلوث الهواء والصحة العامة", problem: "تؤثر مستويات تلوث الهواء المرتفعة من حركة المرور والصناعة سلبًا على صحة السكان.", example: "مثال: رسم خرائط لتركيزات ثاني أكسيد النيتروجين العالية فوق الممرات الصناعية.", solution: "استخدام بيانات جودة الهواء من ناسا (مثل TROPOMI) لرسم خرائط للمناطق الملوثة والتعاون مع السلطات لفرض سياسات خفض الانبعاثات وإنشاء أنظمة إنذار عامة.", icon: "cloud-fog"},
+                    { id: "heat-islands", title: "جزر الحرارة الحضرية", problem: "يؤدي نقص المساحات الخضراء والأسطح الخرسانية إلى زيادة درجات الحرارة المحلية بشكل خطير.", example: "مثال: تحديد الأحياء التي ترتفع فيها درجات الحرارة بمقدار 5-10 درجات مئوية عن المناطق الخضراء المجاورة.", solution: "استخدام بيانات درجة حرارة سطح الأرض (LST) من ناسا لرسم خرائط 'للنقاط الساخنة'. التنسيق مع إدارة المتنزهات لزراعة الأشجار وإنشاء أسطح خضراء وتركيب تظليل.", icon: "sun"},
+                    { id: "flooding", title: "الفيضانات وإدارة المياه", problem: "أصبحت العواصف المطيرة الغزيرة والفيضانات أكثر تكرارًا، مما يؤثر على البنية التحتية والمجتمعات.", example: "مثال: التنبؤ بالمناطق المعرضة لخطر الفيضانات المفاجئة بناءً على نماذج تشبع التربة.", solution: "استخدام مجموعات بيانات هطول الأمطار من ناسا (GPM) وصور الأقمار الصناعية لتحديد المناطق المعرضة للفيضانات. العمل مع السلطات الهندسية لتصميم أنظمة صرف أفضل وأنظمة إنذار مبكر.", icon: "cloud-rain"},
+                    { id: "green-access", title: "عدم المساواة في الوصول للمساحات الخضراء", problem: "تفتقر العديد من الأحياء إلى الحدائق، مما يؤثر سلبًا على الصحة البدنية والعقلية.", example: "مثال: تسليط الضوء على الأحياء التي يزيد فيها متوسط المسافة إلى حديقة عامة عن كيلومتر واحد.", solution: "استخدام بيانات مؤشر الغطاء النباتي (NDVI) لرسم خرائط لتوزيع المساحات الخضراء. الشراكة مع المجالس المحلية لإنشاء حدائق مجتمعية وتنفيذ مبادرات لزراعة الأشجار.", icon: "tree-pine"},
+                    { id: "urban-growth", title: "النمو الحضري غير المخطط له", problem: "يتسبب النمو السريع للمدينة في ضغط على الإسكان، مما يؤدي غالبًا إلى مستوطنات غير رسمية بدون خدمات مناسبة.", example: "مثال: مراقبة توسع المستوطنات غير الرسمية باستخدام بيانات أضواء الليل.", solution: "استخدام بيانات أضواء الليل (VIIRS) ورسم خرائط النمو الحضري (Landsat) للكشف عن المناطق سريعة النمو. التنسيق مع وكالات الإسكان لبناء مساكن مستدامة.", icon: "building-2"},
+                    { id: "water-quality", title: "جودة المياه والنظم البيئية", problem: "يؤدي التلوث الصناعي إلى تدهور الأنهار والبحيرات، مما يضر بالنظم البيئية والصحة العامة.", example: "مثال: تتبع انتشار الطحالب في الخزانات باستخدام مستشعرات الأقمار الصناعية.", solution: "استخدام مستشعرات جودة المياه من ناسا (Aqua/MODIS) للكشف عن الملوثات. التعاون مع الوكالات البيئية لمراقبة التصريفات واستعادة الموائل.", icon: "droplet"}
+                ]
+            }
+        };
+
+        let currentLang = 'en';
+        let mapInstance = null;
+        let analysisMarker = null;
+        let selectedLatLng = null;
+
+        function setDirection(lang) {
+            document.body.dir = lang === 'ar' ? 'rtl' : 'ltr';
+            document.documentElement.lang = lang;
+        }
+
+        // --- Data Simulation Engine ---
+        function getSimulatedData(lat, lng, year) {
+            // Base values influenced by general location in Egypt
+            const basePollution = (lng > 31 && lng < 31.5 && lat > 29.8 && lat < 30.2) ? 60 : 20; // Higher in Cairo area
+            const baseHeat = (lng > 31 && lng < 31.5) ? 55 : 40;
+            const baseFlood = (lat > 31) ? 50 : 25; // Higher near the coast
+            const baseGreen = (lng > 31.1 && lng < 31.3) ? 20 : 45; // Lower in dense Nile delta
+            const baseGrowth = (lat > 29.5 && lat < 30.5) ? 65 : 30; // Higher around Cairo
+            const baseWater = (Math.abs(lng - 31.25) < 0.5) ? 30 : 60; // Lower quality near Nile main channel
+
+            // Pseudo-random factor based on exact lat/lng to make locations differ
+            const randomFactor = ((lat * 100) % 10) + ((lng * 100) % 10);
+            
+            // Trend factor based on year (2020-2030)
+            const yearFactor = (year - 2020) / 10; // 0.0 to 1.0
+
+            const data = {
+                airPollution: Math.min(100, basePollution + randomFactor + (yearFactor * 15)), // Pollution increases over time
+                urbanHeat: Math.min(100, baseHeat + randomFactor + (yearFactor * 20)), // Heat increases
+                floodRisk: Math.min(100, baseFlood + (randomFactor / 2) + (yearFactor * 10)),
+                greenSpace: Math.max(0, baseGreen + randomFactor - (yearFactor * 10)), // Green space decreases
+                urbanGrowth: Math.min(100, baseGrowth + (randomFactor / 2) + (yearFactor * 25)), // Growth increases
+                waterQuality: Math.max(0, baseWater - randomFactor - (yearFactor * 15)) // Quality decreases
+            };
+
+            // Return rounded percentages
+            for(const key in data) { data[key] = Math.round(data[key]); }
+            return data;
+        }
+        
+        function generateFutureVision(stats, lang) {
+            const c = content[lang];
+            let vision = [];
+            if(stats.airPollution > 65) vision.push(lang === 'en' ? "Implement stricter vehicle emission standards and promote public transport to reduce air pollutants." : "تطبيق معايير أكثر صرامة لانبعاثات المركبات وتشجيع النقل العام لتقليل ملوثات الهواء.");
+            if(stats.urbanHeat > 60) vision.push(lang === 'en' ? "Increase green cover by 15% through urban parks and rooftop gardens to mitigate the heat island effect." : "زيادة الغطاء الأخضر بنسبة 15٪ من خلال الحدائق الحضرية وأسطح المباني الخضراء للتخفيف من تأثير الجزر الحرارية.");
+            if(stats.floodRisk > 50) vision.push(lang === 'en' ? "Develop advanced stormwater management systems and protect natural floodplains." : "تطوير أنظمة متقدمة لإدارة مياه الأمطار وحماية السهول الفيضية الطبيعية.");
+            if(stats.greenSpace < 40) vision.push(lang === 'en' ? "Prioritize the creation of new public parks and green corridors to improve residents' well-being." : "إعطاء الأولوية لإنشاء حدائق عامة وممرات خضراء جديدة لتحسين رفاهية السكان.");
+            if(stats.waterQuality < 50) vision.push(lang === 'en' ? "Invest in water treatment facilities and enforce regulations against industrial water pollution." : "الاستثمار في منشآت معالجة المياه وفرض لوائح ضد تلوث المياه الصناعي.");
+
+            if(vision.length === 0) return lang === 'en' ? "The area shows a balanced environmental profile. Continued monitoring is recommended to maintain these conditions." : "تظهر المنطقة وضعاً بيئياً متوازناً. يوصى بالمراقبة المستمرة للحفاظ على هذه الظروف.";
+            
+            return `<ul>${vision.map(v => `<li class="mb-2 pl-4 border-l-2 border-emerald-300">${v}</li>`).join('')}</ul>`;
+        }
+
+        function initializeMap(lang) {
+            if (typeof L === 'undefined' || !document.getElementById('map')) return;
+
+            if (!mapInstance) {
+                mapInstance = L.map('map').setView([30.5, 31.0], 7);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(mapInstance);
+                
+                mapInstance.on('click', onMapClick);
+            }
+            updateMapSidePanel(lang);
+        }
+
+        function onMapClick(e) {
+            selectedLatLng = e.latlng;
+            if (analysisMarker) {
+                analysisMarker.setLatLng(e.latlng);
+            } else {
+                analysisMarker = L.marker(e.latlng, {
+                    icon: L.divIcon({
+                        className: 'ring-2 ring-white bg-cyan-500 rounded-full w-4 h-4 shadow-lg',
+                        iconSize: [16, 16]
+                    })
+                }).addTo(mapInstance);
+            }
+            const currentYear = document.getElementById('timeline-slider').value;
+            updateSidePanelWithStats(selectedLatLng, currentYear, currentLang);
+        }
+        
+        function updateSidePanelWithStats(latlng, year, lang) {
+            const infoPanel = document.getElementById("map-info");
+            const stats = getSimulatedData(latlng.lat, latlng.lng, year);
+            const c = content[lang];
+            
+            const statsHTML = Object.keys(stats).map(key => {
+                const value = stats[key];
+                const title = c.stats[key];
+                const color = value > 75 ? 'bg-red-500' : value > 50 ? 'bg-yellow-500' : 'bg-green-500';
+                 if (key === 'greenSpace' || key === 'waterQuality') { // Invert color logic for positive metrics
+                    const invertedColor = value < 30 ? 'bg-red-500' : value < 60 ? 'bg-yellow-500' : 'bg-green-500';
+                     return `<div class="stat-item mb-3"><div class="flex justify-between items-center text-sm mb-1"><span class="text-gray-600">${title}</span><span class="font-bold w-12">${value}%</span></div><div class="severity-bar"><div class="severity-bar-inner ${invertedColor}" style="width: ${value}%"></div></div></div>`;
+                }
+                return `<div class="stat-item mb-3"><div class="flex justify-between items-center text-sm mb-1"><span class="text-gray-600">${title}</span><span class="font-bold w-12">${value}%</span></div><div class="severity-bar"><div class="severity-bar-inner ${color}" style="width: ${value}%"></div></div></div>`;
+            }).join('');
+
+            infoPanel.innerHTML = `
+                <h4 class="text-lg font-bold mb-3 text-gray-800">${c.historicalData} for ${year}</h4>
+                <div class="mb-6">${statsHTML}</div>
+                <h4 class="text-lg font-bold mb-3 text-gray-800">${c.futureVision}</h4>
+                <div class="text-sm text-gray-700 leading-relaxed">${generateFutureVision(stats, lang)}</div>
+            `;
+        }
+
+        function updateMapSidePanel(lang) {
+            const sidePanel = document.getElementById("map-side-panel");
+            sidePanel.querySelector("[data-lang='mapPanelTitle']").textContent = content[lang].mapPanelTitle;
+            
+            if (!selectedLatLng) {
+                const mapInfo = sidePanel.querySelector("#map-info");
+                mapInfo.innerHTML = `<div class="flex flex-col items-center justify-center h-full text-center">
+                    <i data-lucide="mouse-pointer-click" class="w-16 h-16 text-gray-300 mb-4"></i>
+                    <p class="text-gray-600">${content[lang].mapInfoDefault}</p>
+                </div>`;
+                if(typeof lucide !== 'undefined') lucide.createIcons();
+            } else {
+                 const currentYear = document.getElementById('timeline-slider').value;
+                 updateSidePanelWithStats(selectedLatLng, currentYear, lang);
+            }
+        }
+
+        function updateContent(lang) {
+            const data = content[lang];
+            setDirection(lang);
+            currentLang = lang;
+
+            document.querySelectorAll('[data-lang]').forEach(el => {
+                const key = el.getAttribute('data-lang');
+                if (data[key]) el.textContent = data[key];
+            });
+            
+            updateTeamSection(data);
+            updateChallengesSolutions(data, lang);
+            updateAiSection(data, lang);
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            
+            initializeMap(lang);
+        }
+
+        function updateTeamSection(data) {
+            const teamContainer = document.getElementById('team-container');
+            if (!teamContainer) return;
+            teamContainer.innerHTML = data.teamMembers.map(member => `
+                <div class="card p-6 text-center">
+                    <img src="https://placehold.co/128x128/E5E7EB/4B5563?text=${member.name.split(' ')[0][0]}" alt="${member.name}" class="w-24 h-24 mx-auto rounded-full mb-4 bg-gray-200 object-cover">
+                    <h3 class="text-xl font-bold text-gray-800 mb-2">${member.name}</h3>
+                    <p class="text-sm text-gray-600">${member.bio}</p>
+                </div>
+            `).join('');
+        }
+
+        function updateAiSection(data, lang) {
+            const aiContainer = document.getElementById('ai-features-container');
+            if (!aiContainer) return;
+            aiContainer.innerHTML = data.aiFeatures.map(feature => `
+                <div class="flex items-start space-x-4 ${lang === 'ar' ? 'space-x-reverse' : ''}">
+                    <div class="flex-shrink-0 bg-[--color-primary] bg-opacity-10 p-3 rounded-full">
+                        <i data-lucide="${feature.icon}" class="w-6 h-6 text-[--color-primary]"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-semibold text-gray-900 mb-1">${feature.title}</h4>
+                        <p class="text-gray-600">${feature.text}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateChallengesSolutions(data, lang) {
+            const challengesContainer = document.getElementById('challenges-container');
+            const solutionsContainer = document.getElementById('solutions-container');
+            if (!challengesContainer || !solutionsContainer) return;
+
+            challengesContainer.innerHTML = '';
+            solutionsContainer.innerHTML = '';
+
+            data.data.forEach(challenge => {
+                challengesContainer.innerHTML += `
+                    <div class="card p-6 flex flex-col justify-between space-y-4">
+                        <div>
+                            <div class="flex items-center space-x-3 ${lang === 'ar' ? 'flex-row-reverse space-x-reverse' : ''} mb-3">
+                                <i data-lucide="${challenge.icon}" class="w-8 h-8 text-white p-1.5 rounded-full bg-[--color-secondary]"></i>
+                                <h3 class="text-xl font-semibold text-gray-800">${challenge.title}</h3>
+                            </div>
+                            <p class="text-gray-600 mb-2">${challenge.problem}</p>
+                            <p class="text-sm text-gray-500 border-t border-gray-100 pt-2 italic">${challenge.example}</p>
+                        </div>
+                        <a href="#${challenge.id}-solution" class="text-center font-medium bg-[--color-primary] hover:bg-emerald-600 text-white py-2 px-4 rounded-lg transition duration-300">
+                            ${lang === 'en' ? 'View Solution' : 'عرض الحل'}
+                        </a>
+                    </div>`;
+
+                solutionsContainer.innerHTML += `
+                    <div id="${challenge.id}-solution" class="card p-8 mb-8 scroll-mt-24">
+                        <h3 class="text-3xl font-extrabold text-[--color-primary] border-b pb-3 mb-6 ${lang === 'ar' ? 'text-right' : 'text-left'}">${challenge.title} - ${lang === 'en' ? 'Solution' : 'الحل'}</h3>
+                        <div class="mb-8">
+                            <h4 class="text-xl font-semibold mb-3 text-gray-800">${lang === 'en' ? 'Proposed Action Plan' : 'خطة العمل المقترحة'}</h4>
+                            <p class="text-gray-600 leading-relaxed">${challenge.solution}</p>
+                        </div>
+                    </div>`;
+            });
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            updateContent(currentLang);
+            const langToggle = document.getElementById('lang-toggle');
+            if (langToggle) {
+                langToggle.addEventListener('click', () => {
+                    const newLang = currentLang === 'en' ? 'ar' : 'en';
+                    updateContent(newLang);
+                });
+            }
+            const mobileMenuButton = document.getElementById('mobile-menu-button');
+            const mobileMenu = document.getElementById('mobile-menu');
+            if (mobileMenuButton && mobileMenu) {
+                mobileMenuButton.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+                mobileMenu.querySelectorAll('a').forEach(link => link.addEventListener('click', () => mobileMenu.classList.add('hidden')));
+            }
+            
+            const timelineSlider = document.getElementById('timeline-slider');
+            const yearDisplay = document.getElementById('timeline-year');
+            timelineSlider.addEventListener('input', (e) => {
+                const year = e.target.value;
+                yearDisplay.textContent = year;
+                if (selectedLatLng) {
+                    updateSidePanelWithStats(selectedLatLng, year, currentLang);
+                }
+            });
+
+        });
+    </script>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-50 bg-white/80 backdrop-blur-lg shadow-sm">
+        <div class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <a href="#home" class="text-2xl font-extrabold text-[--color-primary]" data-lang="mainTitle">Planora</a>
+            <nav class="hidden lg:flex space-x-8">
+                <a href="#challenges" id="nav-challenges" class="text-gray-600 hover:text-[--color-secondary] font-medium transition duration-300">Challenges</a>
+                <a href="#solutions-main" id="nav-solutions" class="text-gray-600 hover:text-[--color-secondary] font-medium transition duration-300">Solutions</a>
+                <a href="#our-team" id="nav-team" class="text-gray-600 hover:text-[--color-secondary] font-medium transition duration-300">Our Team</a>
+                <a href="#contact-us" id="nav-contact" class="text-gray-600 hover:text-[--color-secondary] font-medium transition duration-300">Contact Us</a>
+            </nav>
+            <div class="flex items-center space-x-4">
+                <button id="lang-toggle" class="p-2 rounded-full bg-gray-100 hover:bg-gray-200 transition duration-300 text-sm font-semibold">
+                    <span data-lang-code="en">EN</span>/<span data-lang-code="ar">AR</span>
+                </button>
+                <button id="mobile-menu-button" class="lg:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100">
+                    <i data-lucide="menu" class="w-6 h-6"></i>
+                </button>
+            </div>
+        </div>
+        <div id="mobile-menu" class="hidden lg:hidden bg-white p-4">
+            <nav class="flex flex-col space-y-3">
+                <a href="#home" id="nav-home-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Home</a>
+                <a href="#challenges" id="nav-challenges-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Challenges</a>
+                <a href="#solutions-main" id="nav-solutions-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Solutions</a>
+                <a href="#vision-mission" id="nav-vision-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Vision & Mission</a>
+                <a href="#our-team" id="nav-team-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Our Team</a>
+                <a href="#commitment" id="nav-commitment-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium border-b pb-2">Our Eco Commitment</a>
+                <a href="#contact-us" id="nav-contact-mobile" class="text-gray-700 hover:text-[--color-secondary] font-medium">Contact Us</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Home Page -->
+    <section id="home" class="h-screen flex items-center justify-center text-center">
+        <div id="home-overlay"></div>
+        <div id="home-content" class="max-w-3xl mx-auto">
+            <h1 class="text-5xl md:text-7xl font-extrabold text-white mb-4" data-lang="mainTitle">Planora</h1>
+            <p class="text-xl md:text-2xl text-green-200" data-lang="subTitle">Shaping sustainable cities for a healthier future</p>
+            <a href="#challenges" class="mt-8 inline-block bg-[--color-primary] hover:bg-emerald-600 text-white text-lg font-semibold py-3 px-8 rounded-full transition duration-300 shadow-xl">
+                <span data-lang="navChallenges">Discover Challenges</span>
+                <i data-lucide="arrow-down" class="w-5 h-5 inline-block ml-2"></i>
+            </a>
+        </div>
+    </section>
+
+    <main class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+
+        <!-- Challenges Section -->
+        <section id="challenges" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-4 text-[--color-text-dark]" data-lang="navChallenges">Urban Challenges</h2>
+            <p class="text-center text-lg max-w-4xl mx-auto mb-12 text-gray-600" data-lang="challengesIntro"></p>
+            <div id="challenges-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+        </section>
+        
+        <hr class="border-t-2 border-gray-200 my-10">
+
+        <!-- AI Automation Section -->
+        <section id="ai-automation" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-4 text-[--color-text-dark]" data-lang="aiSectionTitle">AI-Powered Analytics</h2>
+            <p class="text-center text-lg max-w-4xl mx-auto mb-12 text-gray-600" data-lang="aiSectionIntro"></p>
+            <div class="grid md:grid-cols-3 gap-8" id="ai-features-container"></div>
+        </section>
+
+        <!-- Solutions Section -->
+        <section id="solutions-main" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-12 text-[--color-text-dark]" data-lang="navSolutions">Data-Driven Solutions</h2>
+            <div id="solutions-container"></div>
+        </section>
+        
+        <!-- Interactive Map Section -->
+        <section id="interactive-map" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-8 text-[--color-text-dark]" data-lang="mapTitle">Interactive Data Map</h2>
+            <div id="map-container">
+                <div id="map"></div>
+                <div id="map-side-panel">
+                    <h3 class="text-2xl font-bold mb-4 text-gray-800" data-lang="mapPanelTitle">Challenge Details</h3>
+                    <div id="map-info" class="flex-grow"></div>
+                </div>
+            </div>
+            <div id="timeline-container">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-medium text-gray-600">2020</span>
+                    <span id="timeline-year" class="text-lg font-bold text-[--color-primary]">2025</span>
+                    <span class="text-sm font-medium text-gray-600">2030</span>
+                </div>
+                <input type="range" id="timeline-slider" min="2020" max="2030" value="2025" step="1">
+            </div>
+        </section>
+
+        <hr class="border-t-2 border-gray-200 my-10">
+        
+        <!-- Vision & Mission Section -->
+        <section id="vision-mission" class="section-padding scroll-mt-24">
+            <div class="grid md:grid-cols-2 gap-12 items-center">
+                <div class="card p-8 bg-white border-t-4 border-[--color-primary]">
+                    <i data-lucide="globe-2" class="w-10 h-10 text-[--color-primary] mb-4"></i>
+                    <h3 class="text-3xl font-bold mb-4 text-gray-800" data-lang="visionTitle">Our Vision</h3>
+                    <p class="text-lg text-gray-600" data-lang="visionText"></p>
+                </div>
+                <div class="card p-8 bg-white border-t-4 border-[--color-secondary]">
+                    <i data-lucide="target" class="w-10 h-10 text-[--color-secondary] mb-4"></i>
+                    <h3 class="text-3xl font-bold mb-4 text-gray-800" data-lang="missionTitle">Our Mission</h3>
+                    <p class="text-lg text-gray-600" data-lang="missionText"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Our Team Section -->
+        <section id="our-team" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-12 text-[--color-text-dark]" data-lang="teamTitle">Our Expert Team</h2>
+            <div id="team-container" class="grid md:grid-cols-3 gap-8"></div>
+        </section>
+
+        <!-- Commitment Section -->
+        <section id="commitment" class="section-padding scroll-mt-24">
+            <div class="card p-10 bg-emerald-50 text-center max-w-4xl mx-auto">
+                <i data-lucide="leaf" class="w-12 h-12 text-[--color-primary] mx-auto mb-4"></i>
+                <h2 class="text-3xl font-bold mb-4 text-[--color-primary]" data-lang="commitmentTitle">Our Eco Commitment</h2>
+                <p class="text-xl text-gray-700" data-lang="commitmentText"></p>
+            </div>
+        </section>
+
+        <hr class="border-t-2 border-gray-200 my-10">
+
+        <!-- Contact Us Section -->
+        <section id="contact-us" class="section-padding scroll-mt-24">
+            <h2 class="text-4xl font-extrabold text-center mb-12 text-[--color-text-dark]" data-lang="contactTitle">Contact Us</h2>
+            <div class="grid md:grid-cols-2 gap-12">
+                <div class="card p-8">
+                    <h3 class="text-2xl font-semibold mb-6 text-gray-800" data-lang="contactSend">Send Us a Message</h3>
+                    <form onsubmit="event.preventDefault(); document.getElementById('message-status').classList.remove('hidden'); this.reset(); setTimeout(() => document.getElementById('message-status').classList.add('hidden'), 4000);" class="space-y-4">
+                        <div>
+                            <label for="name" class="block text-sm font-medium text-gray-700" data-lang="contactName">Name</label>
+                            <input type="text" id="name" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm p-3 focus:border-[--color-primary] focus:ring-[--color-primary]">
+                        </div>
+                        <div>
+                            <label for="email" class="block text-sm font-medium text-gray-700" data-lang="contactEmail">Email</label>
+                            <input type="email" id="email" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm p-3 focus:border-[--color-primary] focus:ring-[--color-primary]">
+                        </div>
+                        <div>
+                            <label for="message" class="block text-sm font-medium text-gray-700" data-lang="contactMessage">Message</label>
+                            <textarea id="message" rows="4" required class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm p-3 focus:border-[--color-primary] focus:ring-[--color-primary]"></textarea>
+                        </div>
+                        <button type="submit" class="w-full bg-[--color-primary] hover:bg-emerald-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300" data-lang="contactSend">Send Message</button>
+                        <p id="message-status" class="hidden text-center text-green-600 font-medium">Message sent successfully!</p>
+                    </form>
+                </div>
+                <div class="space-y-6">
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-800">Get in Touch</h3>
+                    <div class="flex items-center space-x-3 text-lg"><i data-lucide="mail" class="w-6 h-6 text-[--color-secondary]"></i><a href="mailto:contact@planora.com" class="text-gray-700 hover:text-[--color-secondary]">contact@planora.com</a></div>
+                    <div class="flex items-center space-x-3 text-lg"><i data-lucide="phone" class="w-6 h-6 text-[--color-secondary]"></i><span class="text-gray-700" data-lang="phone"></span></div>
+                    <div class="flex items-center space-x-3 text-lg"><i data-lucide="map-pin" class="w-6 h-6 text-[--color-secondary]"></i><span class="text-gray-700">123 Green Way, Cairo, Egypt</span></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white mt-12">
+        <div class="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 text-center">
+            <p data-lang="footerText">© 2025 Planora. All rights reserved.</p>
+        </div>
+    </footer>
+
+</body>
+</html>
+
